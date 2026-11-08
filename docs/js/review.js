@@ -80,7 +80,7 @@
       line: id => id === '0' ? 'Строка 0 (название)' : id[0] === 's' ? `Название раздела (${id.slice(1)})` : 'Строка ' + id,
       fragEnd: ['■ конец фрагмента здесь', 'Закончить весь фрагмент там, где сейчас пауза или звучание'],
       fragNone: 'Сначала включите «▶ весь фрагмент» (или кусок этой строки), поставьте паузу в нужном месте и нажмите снова.',
-      rec: { en: 'английская запись', ru: 'русская запись' },
+      rec: { en: 'английская запись', ru: 'русская запись', hi: 'запись на хинди' },
       closeCard: 'Закрыть проверку', loginCard: 'Чтобы слушать и править, войдите как старый студент.',
       statusL: 'Состояние строки', recOf: i => 'Запись куска ' + i,
       whole: ['▶ кусок целиком', i => `Послушать кусок ${i} от начала до конца`],
@@ -201,7 +201,7 @@
       line: id => id === '0' ? 'Line 0 (the title)' : id[0] === 's' ? `Section (${id.slice(1)}) title` : 'Line ' + id,
       fragEnd: ['■ end the fragment here', 'End the whole fragment where the pause or the listening is now'],
       fragNone: 'First play “▶ whole fragment” (or a piece of this line), pause at the right spot and press again.',
-      rec: { en: 'English recording', ru: 'Russian recording' },
+      rec: { en: 'English recording', ru: 'Russian recording', hi: 'Hindi recording' },
       closeCard: 'Close the review', loginCard: 'To listen and edit, log in as an old student.',
       statusL: 'Line status', recOf: i => 'Recording of piece ' + i,
       whole: ['▶ whole piece', i => `Listen to piece ${i} from start to end`],
@@ -326,11 +326,12 @@
     for (let k = 1; k <= 5; k++) { n['6.0' + k] = t.colNone; n['6.n.' + k + '.1'] = t.rowCell; n['6.' + String(k + 5).padStart(2, '0')] = t.rowCell; }
     return n;
   }
-  const BOTH = { ru: bothNotes(UI.ru), en: bothNotes(UI.en) };
+  const BOTH = { ru: bothNotes(UI.ru), en: bothNotes(UI.en), hi: {} };
   const each = (ids, note) => Object.fromEntries(ids.map(id => [id, note]));
   const cellsOf = (p, rows) => rows.flatMap(r => [1, 2, 3, 4, 5, 6].map(c => p + '.m.' + r + '.' + c));
   const range = (p, a, b) => Array.from({ length: b - a + 1 }, (_, i) => p + '.' + String(a + i).padStart(2, '0'));
   const NOTES = {
+    hi: {},
     en: {
       ...each(range(2, 17, 19), { first: 1, text: 'Check first: the Pali of these lines is not in the transcript; the boundaries follow the pauses.' }),
       ...each([...range(3, 49, 51), '3.54', '3.55'], { first: 1, text: 'Check first: the Pali of these lines is not in the transcript; the boundaries follow the pauses.' }),
@@ -512,7 +513,7 @@
       const n = prompt(T().askName, name);
       if (n && n.trim()) { name = n.trim().slice(0, 80); store.set('mspm-review-name', name); paint(); }
     }));
-    bar.append(who, mk('span', null, progress('en')), mk('span', null, progress('ru')));
+    bar.append(who, ...['en', 'ru', 'hi'].filter(l => Object.keys(window.CUES[l] || {}).length).map(l => mk('span', null, progress(l))));
     const sync = mk('span', loadFailed ? 'rv-err' : null,
       fetching ? t.fetching : loadFailed ? t.loadErr : backend
         ? t.updated + (loadedAt ? loadedAt.toLocaleTimeString(t.locale, { hour: '2-digit', minute: '2-digit' }) : '…')
@@ -580,7 +581,7 @@
     earShow();
   }
   function listen(p, i, from, to = Infinity) {
-    const src = M.links()[open.lang][p[0]];
+    const src = (M.links()[open.lang] || {})[p[0]];
     if (!src) return;
     M.pause();
     earPiece = { i, day: p[0] };
@@ -595,7 +596,7 @@
   // the moment the reviewer is hearing in the recording of piece p (whichever piece the listening started from):
   // where the pause is, or a little before the tap while it plays (reaction time); 'wait' while it is still loading
   function hereTime(p, i) {
-    const src = M.links()[open.lang][p[0]], st = M.state();
+    const src = (M.links()[open.lang] || {})[p[0]], st = M.state();
     if (ear.dataset.src === src && earPiece && earPiece.day === p[0] && Date.now() - earAt < 600000) {
       if (ear.readyState < 1 || ear.currentTime < earFrom - 0.5) return 'wait';
       return ear.paused ? ear.currentTime : ear.currentTime - 0.3;
@@ -605,7 +606,7 @@
   }
   // where the listening is in the line as a whole: [piece, time] from the card's player or the line's player
   function listeningAt() {
-    const ps = piecesNow(), st = M.state(), links = M.links()[open.lang];
+    const ps = piecesNow(), st = M.state(), links = (M.links()[open.lang] || {});
     if (earPiece && Date.now() - earAt < 600000) {
       if (ear.readyState < 1 || ear.currentTime < earFrom - 0.5) return 'wait';
       const t = ear.paused ? ear.currentTime : ear.currentTime - 0.3, j = pieceAt(t);
@@ -770,7 +771,7 @@
       ph.append(mk('b', null, t.piece + ' ' + (i + 1)));
       const sel = mk('select', 'rv-day');
       sel.setAttribute('aria-label', t.recOf(i + 1));
-      DAYS.filter(dd => M.links()[open.lang][dd]).forEach(dd => {
+      DAYS.filter(dd => (M.links()[open.lang] || {})[dd]).forEach(dd => {
         const o = mk('option', null, dayName(dd));
         o.value = dd;
         o.selected = dd === p[0];

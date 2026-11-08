@@ -14,7 +14,7 @@ if (!login || !password) {
 
 const list = JSON.parse(fs.readFileSync(src, 'utf8'));
 const links = {};
-for (const lang of ['en', 'ru']) {
+for (const lang of ['en', 'ru', 'hi']) {
   links[lang] = {};
   for (const [day, uuid] of Object.entries(list[lang] || {})) links[lang][day] = list.base + uuid + '.mp3';
 }

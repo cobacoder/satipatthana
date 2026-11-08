@@ -127,9 +127,9 @@
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   };
   const SCRIPTS = ['iast', 'plain', 'cyr', 'cyrs', 'dev'];
-  // switching the language also switches the script to its usual one: IAST for English, Cyrillic with diacritics for Russian
-  const LANG_SCRIPT = { en: 'iast', ru: 'cyrs' };
-  let lang = ['en', 'ru'].includes(store.get('mspm-lang')) ? store.get('mspm-lang') : 'en';
+  // switching the language also switches the script to its usual one: IAST for English, Cyrillic with diacritics for Russian, Devanagari for Hindi
+  const LANG_SCRIPT = { en: 'iast', ru: 'cyrs', hi: 'dev' };
+  let lang = ['en', 'ru', 'hi'].includes(store.get('mspm-lang')) ? store.get('mspm-lang') : 'en';
   let script = SCRIPTS.includes(store.get('mspm-script')) ? store.get('mspm-script') : LANG_SCRIPT[lang];
   const SCRIPT_LANG = { iast: 'Latn', plain: 'Latn', cyr: 'Cyrl', cyrs: 'Cyrl', dev: 'Deva' };
 
@@ -185,10 +185,13 @@
     const s = mk(tag || 'span', 'tr');
     s.dataset.en = o.en || '';
     s.dataset.ru = o.ru || '';
+    if (o.hindi) s.dataset.hi = o.hindi;
     return s;
   }
   function hiEl(h, cls) {
-    return mk('span', cls || 'hi', [tEl(h.d, h.l || 'hi', { ia: h.ia }), trEl(h)]);
+    const tr = trEl(h);
+    if (tr && (h.l || 'hi') === 'hi') tr.dataset.source = 'hi';   // the brochure's own Hindi needs no translation into Hindi
+    return mk('span', cls || 'hi', [tEl(h.d, h.l || 'hi', { ia: h.ia }), tr]);
   }
   function remember(id, tr) {
     if (UNITS.has(id)) console.warn('Duplicate line id', id);
@@ -227,9 +230,15 @@
         h.append(b.pi ? tEl(b.pi, 'pi', { cap: 1 }) : tEl(b.hi.d, 'hi', { ia: b.hi.ia, cap: 1 }));
       }
       if (b.gl) h.append(mk('span', 'gl', tEl(b.gl.d, 'hi', { ia: b.gl.ia })));
-      return [h, trEl(b, 'p')];
+      const tr = trEl(b, 'p');
+      if (tr && b.hi) tr.dataset.source = 'hi';
+      return [h, tr];
     },
-    h(b) { return [mk('h2', 'big-h', tEl(b.d, 'hi', { ia: b.ia, cap: 1 })), trEl(b, 'p')]; },
+    h(b) {
+      const tr = trEl(b, 'p');
+      if (tr) tr.dataset.source = 'hi';
+      return [mk('h2', 'big-h', tEl(b.d, 'hi', { ia: b.ia, cap: 1 })), tr];
+    },
     prose(b) {
       const p = mk('p', 'prose' + (b.box ? ' box boxp' : '') + (b.center ? ' center' : ''));
       b.u.forEach((x, i) => { if (i) p.append(' '); p.append(unitEl(x, true)); });
@@ -474,6 +483,24 @@
 
   // ---------- interface text ----------
   const UI = {
+    hi: {
+      page: 'दीघ निकाय 22 · पृष्ठ {n} / 11', pages: 'पृष्ठ',
+      credit: 'तालिकाएँ: श्री बेदनाथ, विपश्यना आचार्य, नेपाल; सुत्त की सभी पुनरावृत्तियाँ छोड़ दी गई हैं। हर पंक्ति पर उसकी ऑडियो व्याख्या खुलती है।',
+      script: 'लिपि', translation: 'भाषा',
+      playPage: 'पृष्ठ सुनें', pausePage: 'रोकें',
+      hint: 'सुत्त की किसी भी पंक्ति पर टैप करें: उसकी व्याख्या सुनें और अनुवाद देखें। तालिकाओं में किसी खाने पर टैप करने से उसका शब्द [ ] कोष्ठक में आ जाता है।',
+      demo: 'इस पंक्ति का ऑडियो अभी उपलब्ध नहीं है', lineOf: 'पंक्ति {n} / {N}', cell: 'तालिका का खाना',
+      orig: 'मूल पृष्ठ (स्कैन)',
+      note: 'पालि पाठ का मिलान दीघ निकाय के 22वें सुत्त के छट्ठ संगायन संस्करण से किया गया है; पुस्तिका की छपाई की भूलें ठीक कर दी गई हैं।',
+      prev: 'पिछली पंक्ति', next: 'अगली पंक्ति', play: 'चलाएँ', pause: 'रोकें', close: 'प्लेयर बंद करें', seek: 'व्याख्या में स्थान',
+      line0: 'पंक्ति 0 · शीर्षक', secLine: 'खंड ({n}) · शीर्षक', loadErr: 'रिकॉर्डिंग लोड नहीं हुई। फिर से चलाएँ।',
+      prevPage: 'पिछला पृष्ठ', nextPage: 'अगला पृष्ठ',
+      loginTitle: 'पुराने साधकों के लिए रिकॉर्डिंग',
+      loginText: 'ये व्याख्याएँ सतिपट्ठान शिविर के प्रवचन हैं। पुराने साधकों का लॉगिन और पासवर्ड दर्ज करें, वही जो discourses.dhamma.org पर है।',
+      loginName: 'लॉगिन', loginPass: 'पासवर्ड', loginGo: 'रिकॉर्डिंग खोलें', loginWait: 'जाँच हो रही है…', cancel: 'रद्द करें',
+      loginErr: 'यह लॉगिन और पासवर्ड काम नहीं आया। जाँचकर फिर कोशिश करें।',
+      tIast: 'डायक्रिटिक्स सहित लैटिन (IAST)', tPlain: 'बिना डायक्रिटिक्स के लैटिन', tCyr: 'सिरिलिक', tCyrs: 'डायक्रिटिक्स सहित सिरिलिक', tDev: 'मूल देवनागरी'
+    },
     en: {
       page: 'Dīgha Nikāya 22 · Page {n} of 11', pages: 'Pages',
       credit: 'Tables by Sri Bednath, Vipassana Acharya, Nepal, with every repetition of the sutta left out. Each line opens its audio explanation.',
@@ -549,9 +576,9 @@
     document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = L[el.dataset.i18n]; });
     document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = L[el.dataset.i18nTitle]; });
     document.querySelectorAll('[data-i18n-label]').forEach(el => { el.setAttribute('aria-label', L[el.dataset.i18nLabel]); });
-    document.querySelectorAll('.ui').forEach(el => { el.textContent = el.dataset[lang]; });
+    document.querySelectorAll('.ui').forEach(el => { el.textContent = el.dataset[lang] || el.dataset.en; });
     document.querySelectorAll('.tr').forEach(el => {
-      el.textContent = el.dataset[lang] || el.dataset.en;
+      el.textContent = lang === 'hi' && el.dataset.source === 'hi' ? '' : el.dataset[lang] || el.dataset.en;
       el.lang = el.dataset[lang] ? lang : 'en';
     });
     $('page-label').textContent = L.page.replace('{n}', page);

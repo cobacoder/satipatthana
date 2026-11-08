@@ -7,7 +7,7 @@
 <title>Mahāsatipaṭṭhāna Matrix</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gentium+Book+Plus:ital,wght@0,400;0,700;1,400&family=Noto+Sans:wght@400;600&family=Tiro+Devanagari+Sanskrit&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gentium+Book+Plus:ital,wght@0,400;0,700;1,400&family=Noto+Sans:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&family=Tiro+Devanagari+Sanskrit&display=swap">
 <style>
 /* Layout: a printed study sheet. Ink-ruled boxes and arrows on paper; the line being explained is marked as if with a highlighter. */
 :root {
@@ -29,7 +29,7 @@
   --err: #A3341B;
   --f-text: "Gentium Book Plus", "Noto Serif", "Times New Roman", serif;
   --f-deva: "Tiro Devanagari Sanskrit", "Noto Serif Devanagari", "Kohinoor Devanagari", serif;
-  --f-ui: "Noto Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-ui: "Noto Sans", "Noto Sans Devanagari", system-ui, -apple-system, "Segoe UI", sans-serif;
   --lw: 1.5px;
   --pl-h: 150px;
   color-scheme: light;
@@ -188,6 +188,7 @@ h1 .title-ln { display: inline; width: auto; padding: 0 .12em; margin-left: -.12
 .ln .t { min-width: 0; }
 
 .tr { font-family: var(--f-ui); font-size: .8125rem; color: var(--muted); margin: 0; }
+.tr:empty { display: none; }
 .hi { display: inline-grid; gap: .15rem; }
 
 /* ---------- page blocks ---------- */
@@ -534,6 +535,7 @@ h1 .title-ln { display: inline; width: auto; padding: 0 .12em; margin-left: -.12
       <div class="seg" role="radiogroup" aria-labelledby="lbl-lang">
         <span class="seg-label" id="lbl-lang" data-i18n="translation"></span>
         <span class="seg-opts">
+          <input type="radio" name="lang" id="lg-hi" value="hi"><label for="lg-hi" lang="hi">हिं</label>
           <input type="radio" name="lang" id="lg-en" value="en"><label for="lg-en">EN</label>
           <input type="radio" name="lang" id="lg-ru" value="ru"><label for="lg-ru">RU</label>
         </span>
@@ -584,18 +586,18 @@ h1 .title-ln { display: inline; width: auto; padding: 0 .12em; margin-left: -.12
   </div>
 </div>
 
-<script src="js/helpers.js?v=dd2076d5"></script>
-<script src="js/pages/p01.js?v=dd2076d5"></script>
-<script src="js/pages/p02.js?v=dd2076d5"></script>
-<script src="js/pages/p03.js?v=dd2076d5"></script>
-<script src="js/pages/p04.js?v=dd2076d5"></script>
-<script src="js/pages/p05.js?v=dd2076d5"></script>
-<script src="js/pages/p06.js?v=dd2076d5"></script>
-<script src="js/pages/p07.js?v=dd2076d5"></script>
-<script src="js/pages/p08.js?v=dd2076d5"></script>
-<script src="js/pages/p09.js?v=dd2076d5"></script>
-<script src="js/pages/p10.js?v=dd2076d5"></script>
-<script src="js/pages/p11.js?v=dd2076d5"></script>
+<script src="js/helpers.js?v=3b08bd6b"></script>
+<script src="js/pages/p01.js?v=3b08bd6b"></script>
+<script src="js/pages/p02.js?v=3b08bd6b"></script>
+<script src="js/pages/p03.js?v=3b08bd6b"></script>
+<script src="js/pages/p04.js?v=3b08bd6b"></script>
+<script src="js/pages/p05.js?v=3b08bd6b"></script>
+<script src="js/pages/p06.js?v=3b08bd6b"></script>
+<script src="js/pages/p07.js?v=3b08bd6b"></script>
+<script src="js/pages/p08.js?v=3b08bd6b"></script>
+<script src="js/pages/p09.js?v=3b08bd6b"></script>
+<script src="js/pages/p10.js?v=3b08bd6b"></script>
+<script src="js/pages/p11.js?v=3b08bd6b"></script>
 <dialog class="login" id="login-dialog" aria-labelledby="login-title">
   <form id="login-form">
     <h2 id="login-title" data-i18n="loginTitle"></h2>
@@ -612,9 +614,9 @@ h1 .title-ln { display: inline; width: auto; padding: 0 .12em; margin-left: -.12
   </form>
 </dialog>
 
-<script src="js/audio.js?v=dd2076d5"></script>
-<script src="js/audio-lock.js?v=dd2076d5"></script>
-<script src="js/config.js?v=dd2076d5"></script>
-<script src="js/app.js?v=dd2076d5"></script>
+<script src="js/audio.js?v=3b08bd6b"></script>
+<script src="js/audio-lock.js?v=3b08bd6b"></script>
+<script src="js/config.js?v=3b08bd6b"></script>
+<script src="js/app.js?v=3b08bd6b"></script>
 </body>
 </html>
