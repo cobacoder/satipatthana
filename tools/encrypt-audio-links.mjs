@@ -35,4 +35,4 @@ fs.writeFileSync(out, '// Encrypted list of recording links (see tools/encrypt-a
 const d = crypto.createDecipheriv('aes-256-gcm', key, iv);
 d.setAuthTag(data.subarray(data.length - 16));
 const back = JSON.parse(Buffer.concat([d.update(data.subarray(0, data.length - 16)), d.final()]).toString('utf8'));
-console.log('Wrote', out, '·', Object.keys(back.en).length, 'EN and', Object.keys(back.ru).length, 'RU links');
+console.log('Wrote', out, '·', ['en', 'ru', 'hi'].map(l => Object.keys(back[l] || {}).length + ' ' + l.toUpperCase()).join(', '), 'links');

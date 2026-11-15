@@ -331,7 +331,16 @@
   const cellsOf = (p, rows) => rows.flatMap(r => [1, 2, 3, 4, 5, 6].map(c => p + '.m.' + r + '.' + c));
   const range = (p, a, b) => Array.from({ length: b - a + 1 }, (_, i) => p + '.' + String(a + i).padStart(2, '0'));
   const NOTES = {
-    hi: {},
+    hi: {
+      ...each(range(3, 8, 23), { first: 1, text: 'Check first: these body parts are read in one breath and are not in the transcript; all of them play the same piece.' }),
+      ...each(['1.33', '1.34', '1.39', '1.40', '2.01', '2.02', '2.03', '2.24', '2.25', '4.12', '4.13', '4.14', '6.35', '6.36', '6.37', '9.02', '9.03', '9.04'], { text: 'This line shares its piece with its neighbours: the Hindi talk explains them together.' }),
+      ...each(['5.05', '5.06', '5.07', '5.08', '5.09', '5.10'], { first: 1, text: 'Check first: the transcript is garbled here, so the boundaries are rough.' }),
+      ...each(['7.18', '7.24', '7.26', '7.33'], { first: 1, text: 'Check first: the transcript is garbled here; the boundaries are set by time only.' }),
+      ...each(['8.m.1.1', '8.m.1.2', '8.m.1.3', '8.m.1.4', '8.m.1.5', '8.m.1.6', '8.m.1.7', '8.m.4.1'], { text: 'The whole Hindi explanation of this factor of awakening is here; the other cells of the table have no Hindi piece.' }),
+      ...each(['9.15', '10.05'], { text: 'The whole section on the six senses plays here; the rows of the table have no Hindi piece.' }),
+      '2.30': { first: 1, text: 'Check first: the first piece starts with the reading of 2.24–2.31, which is not in the transcript.' },
+      ...each(['1.15', '2.23', '2.31', '3.01', '3.39'], { text: 'Long piece: the general explanation that follows the line is attached to it.' })
+    },
     en: {
       ...each(range(2, 17, 19), { first: 1, text: 'Check first: the Pali of these lines is not in the transcript; the boundaries follow the pauses.' }),
       ...each([...range(3, 49, 51), '3.54', '3.55'], { first: 1, text: 'Check first: the Pali of these lines is not in the transcript; the boundaries follow the pauses.' }),
