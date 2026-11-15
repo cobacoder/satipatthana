@@ -376,7 +376,24 @@
       ...each(['8.m.1.6', '8.m.2.6', '8.m.1.7', '8.m.2.7', '8.m.3.7'], { first: 1, text: 'Проверить первым: пали здесь не расшифровано, граница найдена сравнением с английской записью, не на слух.' })
     }
   };
-  const notesFor = (l, id) => [NOTES[l][id], BOTH[l][id] && { text: BOTH[l][id] }].filter(Boolean);
+  // Places where my Hindi translation of the line needs a Hindi reader's eye (the translation itself is in js/hindi.js)
+  const TR_HI = {
+    ...each(['1.18', 's11', 's12', 's13', 's14', 's15'], 'Hindi translation: “mental contents” is given as धर्म (मन के विषय). Is this the right word?'),
+    '1.20': 'Hindi translation: ātāpī sampajāno satimā as “उद्यमशील, अनित्यता की सम्यक समझ के साथ, सजग”.',
+    ...each(['1.21', '1.22'], 'Hindi translation: the order is turned round to split the phrase over two lines (“लोक के प्रति दूर करके / राग और द्वेष को”).'),
+    '2.10': 'Hindi translation: “mere understanding and mere awareness” is free here.',
+    ...each(['2.14', '6.38', '7.33', '8.15'], 'Hindi translation: “refrain” is given as टेक.'),
+    ...each(['3.15', '3.19', '3.30', '3.32'], 'Hindi translation: the name of this body part needs checking.'),
+    ...each(['3.37', '3.38'], 'Hindi translation: māsa is given as उड़द, as in Hindi translations of the sutta; the English says kidney beans.'),
+    ...each(['5.09', '5.10', '5.11', '5.12', '5.13', '5.14'], 'Hindi translation: the names of the states of mind need checking.'),
+    '6.28': 'Hindi translation: mental formations as संस्कार (मानसिक रचनाएँ).',
+    '7.29': 'Hindi translation: fetter as बंधन (संयोजन).',
+    ...each(['8.05', '8.08'], 'Hindi translation: the name of the factor of awakening needs checking.'),
+    ...each(['9.m.7.1', '9.m.9.1', '9.m.10.1', '10.m.7.1', '10.m.9.1', '10.m.10.1'], 'Hindi translation: this row (volition, thinking, reflection) needs checking in all six cells.'),
+    '11.43': 'Hindi translation: “generates the will” as इच्छा जगाता है.',
+    '11.48': 'Hindi translation: “substratum of aggregates” needs checking.'
+  };
+  const notesFor = (l, id) => [NOTES[l][id], BOTH[l][id] && { text: BOTH[l][id] }, l === 'hi' && TR_HI[id] && { text: TR_HI[id] }].filter(Boolean);
 
   // ---------- state ----------
   const client = store.get('mspm-review-client') || Math.random().toString(36).slice(2, 10);

@@ -193,6 +193,21 @@
     if (tr && (h.l || 'hi') === 'hi') tr.dataset.source = 'hi';   // the brochure's own Hindi needs no translation into Hindi
     return mk('span', cls || 'hi', [tEl(h.d, h.l || 'hi', { ia: h.ia }), tr]);
   }
+  // Hindi translations (js/hindi.js) are keyed by line id; every line or label with the same English gets the same Hindi
+  let hiMap = null, hiMapN = -1;
+  function hiFor(en) {
+    if (!en || !window.HINDI) return '';
+    if (hiMapN !== UNITS.size) {   // (re)built once all the lines are known
+      hiMapN = UNITS.size;
+      hiMap = new Map(Object.entries(window.HINDI.byEn || {}));
+      for (const [id, t] of UNITS) {
+        const h = window.HINDI.byId[id];
+        if (h && t.en && !hiMap.has(t.en)) hiMap.set(t.en, h);
+      }
+    }
+    return hiMap.get(en) || '';
+  }
+  const trIn = (o, l) => o[l] || (l === 'hi' && hiFor(o.en)) || '';
   function remember(id, tr) {
     if (UNITS.has(id)) console.warn('Duplicate line id', id);
     UNITS.set(id, tr);
@@ -576,10 +591,11 @@
     document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = L[el.dataset.i18n]; });
     document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = L[el.dataset.i18nTitle]; });
     document.querySelectorAll('[data-i18n-label]').forEach(el => { el.setAttribute('aria-label', L[el.dataset.i18nLabel]); });
-    document.querySelectorAll('.ui').forEach(el => { el.textContent = el.dataset[lang] || el.dataset.en; });
+    document.querySelectorAll('.ui').forEach(el => { el.textContent = trIn(el.dataset, lang) || el.dataset.en; });
     document.querySelectorAll('.tr').forEach(el => {
-      el.textContent = lang === 'hi' && el.dataset.source === 'hi' ? '' : el.dataset[lang] || el.dataset.en;
-      el.lang = el.dataset[lang] ? lang : 'en';
+      const t = trIn(el.dataset, lang);
+      el.textContent = lang === 'hi' && el.dataset.source === 'hi' ? '' : t || el.dataset.en;
+      el.lang = t ? lang : 'en';
     });
     $('page-label').textContent = L.page.replace('{n}', page);
     updatePlayer();
@@ -875,9 +891,10 @@
     if (!cur) return;
     $('pl-text').textContent = unitText(cur);
     const tr = UNITS.get(cur.dataset.id);
-    const trText = tr && (tr[lang] || tr.en);
+    const own = tr ? trIn(tr, lang) : '';
+    const trText = own || (tr && tr.en);
     const trP = trText ? mk('p', null, trText) : null;
-    if (trP) trP.lang = tr[lang] ? lang : 'en';
+    if (trP) trP.lang = own ? lang : 'en';
     $('pl-tr').replaceChildren(...(trP ? [trP] : []));
     const shown = lines.filter(l => !repeatsCell(l));
     const si = shown.indexOf(repeatsCell(cur) ? cur.closest('tr').querySelector('.cell') : cur);
