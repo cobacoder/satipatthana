@@ -726,21 +726,19 @@
       audio.addEventListener('loadedmetadata', () => { if (token === playToken) audio.currentTime = at; }, { once: true });
       audio.addEventListener('seeked', () => { audio.muted = false; }, { once: true });
     }
-    // mobile browsers can silently drop the seek above: keep checking on playback
-    // events until the position is right (or this piece is superseded by the next one)
-    const cleanup = () => {
-      audio.removeEventListener('playing', fix);
-      audio.removeEventListener('timeupdate', fix);
-    };
+    // mobile browsers can silently drop the seek above: keep checking on timeupdate
+    // (a safe moment to seek — playback is already rolling) until the position is
+    // right or this piece is superseded by the next one
+    const el = audio;
+    const cleanup = () => el.removeEventListener('timeupdate', fix);
     const fix = () => {
       if (token !== playToken) return cleanup();
-      if (audio.seeking) return;
-      if (audio.currentTime < at - 1) { audio.currentTime = at; return; }
-      audio.muted = false;
+      if (el.seeking) return;
+      if (el.currentTime < at - 1) { el.currentTime = at; return; }
+      el.muted = false;
       cleanup();
     };
-    audio.addEventListener('playing', fix);
-    audio.addEventListener('timeupdate', fix);
+    el.addEventListener('timeupdate', fix);
     if (play) {
       if (audio.readyState < 3) loading(true);
       audio.play().catch(() => { if (token === playToken) { playing = false; audio.muted = false; loading(false); updatePlayer(); } });
