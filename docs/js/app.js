@@ -715,8 +715,11 @@
       audio.muted = false;
     }
     // a player that failed to load (a network hiccup) loads the recording again
-    if (audio.dataset.src !== p.src || audio.error) { audio.src = p.src; audio.dataset.src = p.src; }
-    if (audio.readyState >= 1) audio.currentTime = at;
+    const fresh = audio.dataset.src !== p.src || audio.error;
+    if (fresh) { audio.src = p.src; audio.dataset.src = p.src; }
+    // right after a src change readyState can still report the old file's metadata (iOS),
+    // so a fresh source always seeks on loadedmetadata, never immediately
+    if (!fresh && audio.readyState >= 1) audio.currentTime = at;
     else {
       // play() is called right away, inside the tap; the first moments stay muted until the seek lands
       audio.muted = true;
