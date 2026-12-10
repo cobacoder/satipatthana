@@ -726,13 +726,15 @@
       audio.addEventListener('loadedmetadata', () => { if (token === playToken) audio.currentTime = at; }, { once: true });
       audio.addEventListener('seeked', () => { audio.muted = false; }, { once: true });
     }
-    // mobile browsers can silently drop the seek above: shortly after, if playback is
-    // rolling near the start of the file while it should be at `at`, apply the seek again
-    setTimeout(() => {
-      if (token !== playToken || audio.dataset.src !== p.src) return;
-      if (audio.readyState >= 1 && audio.currentTime < at - 1) audio.currentTime = at;
-      if (!audio.paused && audio.currentTime >= at - 0.5) audio.muted = false;
-    }, 700);
+    // mobile browsers can silently drop the seek above: once playback actually starts
+    // (and again on the first timeupdate), re-apply it if the position is still wrong
+    const fix = () => {
+      if (token !== playToken || audio.seeking) return;
+      if (audio.currentTime < at - 1) { audio.currentTime = at; return; }
+      if (!audio.paused) audio.muted = false;
+    };
+    audio.addEventListener('playing', fix, { once: true });
+    audio.addEventListener('timeupdate', fix, { once: true });
     if (play) {
       if (audio.readyState < 3) loading(true);
       audio.play().catch(() => { if (token === playToken) { playing = false; audio.muted = false; loading(false); updatePlayer(); } });
