@@ -715,30 +715,14 @@
       audio.muted = false;
     }
     // a player that failed to load (a network hiccup) loads the recording again
-    const fresh = audio.dataset.src !== p.src || audio.error;
-    if (fresh) { audio.src = p.src; audio.dataset.src = p.src; }
-    // right after a src change readyState can still report the old file's metadata (iOS),
-    // so a fresh source always seeks on loadedmetadata, never immediately
-    if (!fresh && audio.readyState >= 1) audio.currentTime = at;
+    if (audio.dataset.src !== p.src || audio.error) { audio.src = p.src; audio.dataset.src = p.src; }
+    if (audio.readyState >= 1) audio.currentTime = at;
     else {
       // play() is called right away, inside the tap; the first moments stay muted until the seek lands
       audio.muted = true;
       audio.addEventListener('loadedmetadata', () => { if (token === playToken) audio.currentTime = at; }, { once: true });
       audio.addEventListener('seeked', () => { audio.muted = false; }, { once: true });
     }
-    // mobile browsers can silently drop the seek above: keep checking on timeupdate
-    // (a safe moment to seek — playback is already rolling) until the position is
-    // right or this piece is superseded by the next one
-    const el = audio;
-    const cleanup = () => el.removeEventListener('timeupdate', fix);
-    const fix = () => {
-      if (token !== playToken) return cleanup();
-      if (el.seeking) return;
-      if (el.currentTime < at - 1) { el.currentTime = at; return; }
-      el.muted = false;
-      cleanup();
-    };
-    el.addEventListener('timeupdate', fix);
     if (play) {
       if (audio.readyState < 3) loading(true);
       audio.play().catch(() => { if (token === playToken) { playing = false; audio.muted = false; loading(false); updatePlayer(); } });
@@ -846,7 +830,7 @@
     if (playing || !cur) return;
     if (elapsed() >= dur || cueLang !== lang) { start(cur, false); return; }
     if (cue && audio.error) playPart(part, Math.max(0, elapsed() - cue.parts[part].at));
-    else if (cue) { audio.muted = false; audio.play().catch(() => {}); }
+    else if (cue) audio.play().catch(() => {});
     else t0 = performance.now();
     playing = true;
     loop();
