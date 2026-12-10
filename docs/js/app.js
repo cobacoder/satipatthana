@@ -726,15 +726,21 @@
       audio.addEventListener('loadedmetadata', () => { if (token === playToken) audio.currentTime = at; }, { once: true });
       audio.addEventListener('seeked', () => { audio.muted = false; }, { once: true });
     }
-    // mobile browsers can silently drop the seek above: once playback actually starts
-    // (and again on the first timeupdate), re-apply it if the position is still wrong
-    const fix = () => {
-      if (token !== playToken || audio.seeking) return;
-      if (audio.currentTime < at - 1) { audio.currentTime = at; return; }
-      if (!audio.paused) audio.muted = false;
+    // mobile browsers can silently drop the seek above: keep checking on playback
+    // events until the position is right (or this piece is superseded by the next one)
+    const cleanup = () => {
+      audio.removeEventListener('playing', fix);
+      audio.removeEventListener('timeupdate', fix);
     };
-    audio.addEventListener('playing', fix, { once: true });
-    audio.addEventListener('timeupdate', fix, { once: true });
+    const fix = () => {
+      if (token !== playToken) return cleanup();
+      if (audio.seeking) return;
+      if (audio.currentTime < at - 1) { audio.currentTime = at; return; }
+      audio.muted = false;
+      cleanup();
+    };
+    audio.addEventListener('playing', fix);
+    audio.addEventListener('timeupdate', fix);
     if (play) {
       if (audio.readyState < 3) loading(true);
       audio.play().catch(() => { if (token === playToken) { playing = false; audio.muted = false; loading(false); updatePlayer(); } });
