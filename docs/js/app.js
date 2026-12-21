@@ -634,10 +634,12 @@
   }
 
   // ---------- player ----------
-  // two players: while one plays, the other holds the line's next recording ready, so a switch between days has no gap
-  const players = [new Audio(), new Audio()];
-  players.forEach(a => { a.preload = 'none'; });
-  let audio = players[0], spare = players[1];
+  // one player only. the muted play-and-pause that warmed and unlocked a spare player is impossible since iOS 27:
+  // muted mp3 playback breaks the element for good (WebKit bug 328633), and the swap of the two players raced
+  // (the old line kept sounding while the new one loaded). positions are now correct without any muted playback:
+  // currentTime is set before play(), and a reseek restarts playback only after the seek lands
+  const audio = new Audio();
+  audio.preload = 'none';
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ICON_PLAY = 'M4 2v12l10-6z', ICON_PAUSE = 'M3 2h3.5v12H3zM9.5 2H13v12H9.5z';
 
@@ -708,25 +710,39 @@
   function playPart(i, off = 0, play = true) {
     const token = ++playToken, p = cue.parts[i], at = p.start + off;
     part = i;
-    if (audio.dataset.src !== p.src && spare.dataset.src === p.src) {
-      // the spare player already holds this recording: swap the players
-      audio.pause();
-      [audio, spare] = [spare, audio];
-      audio.muted = false;
-    }
+    const fail = () => { if (token === playToken) { playing = false; loading(false); updatePlayer(); } };
     // a player that failed to load (a network hiccup) loads the recording again
-    if (audio.dataset.src !== p.src || audio.error) { audio.src = p.src; audio.dataset.src = p.src; }
-    if (audio.readyState >= 1) audio.currentTime = at;
-    else {
-      // play() is called right away, inside the tap; the first moments stay muted until the seek lands
-      audio.muted = true;
-      audio.addEventListener('loadedmetadata', () => { if (token === playToken) audio.currentTime = at; }, { once: true });
-      audio.addEventListener('seeked', () => { audio.muted = false; }, { once: true });
+    const fresh = audio.dataset.src !== p.src || audio.error;
+    if (fresh) {
+      audio.pause();
+      audio.src = p.src;
+      audio.dataset.src = p.src;
     }
-    if (play) {
+    if (audio.readyState >= 1) {
+      // a reseek inside the same recording: the restart waits for the seek —
+      // a pause and a play in one task leave WebKit draining the previous fragment audibly
+      const atOnce = Math.abs(audio.currentTime - at) < 0.05;
+      audio.pause();
+      if (!atOnce) audio.currentTime = at;
+      if (!play) return;
       if (audio.readyState < 3) loading(true);
-      audio.play().catch(() => { if (token === playToken) { playing = false; audio.muted = false; loading(false); updatePlayer(); } });
-      warm(i);
+      // a real seek always ends in seeked; a seek that is a no-op does not — then playback simply resumes
+      if (atOnce) { audio.play().catch(fail); return; }
+      audio.addEventListener('seeked', () => {
+        if (token === playToken && playing) audio.play().catch(fail);
+      }, { once: true });
+    } else {
+      // a fresh recording: the pipeline is empty, nothing can drain — start right away,
+      // inside the tap when there is one; this is also the element's unlock on the phone.
+      // set before the metadata, currentTime is the default playback start position,
+      // so playback begins right at the fragment; the loadedmetadata seek is insurance
+      audio.currentTime = at;
+      audio.addEventListener('loadedmetadata', () => {
+        if (token === playToken && Math.abs(audio.currentTime - at) > 0.25) audio.currentTime = at;
+      }, { once: true });
+      if (!play) return;
+      if (audio.readyState < 3) loading(true);
+      audio.play().catch(fail);
     }
   }
 
@@ -734,19 +750,6 @@
   function loading(on) {
     $('pl-toggle').classList.toggle('loading', on);
     if (on) $('pl-toggle').setAttribute('aria-busy', 'true'); else $('pl-toggle').removeAttribute('aria-busy');
-  }
-
-  // loads the next piece from another recording into the spare player, at its start
-  function warm(i) {
-    const p = cue.parts.slice(i + 1).find(q => q.src !== audio.dataset.src), s = spare;
-    if (!p) return;
-    if (s.dataset.src !== p.src || s.error) { s.src = p.src; s.dataset.src = p.src; }
-    s.preload = 'auto';
-    const seek = () => { if (s !== audio && s.dataset.src === p.src) s.currentTime = p.start; };
-    if (s.readyState >= 1) seek(); else s.addEventListener('loadedmetadata', seek, { once: true });
-    // a muted play-and-pause, inside the tap, lets phone browsers start this player later without another tap
-    s.muted = true;
-    s.play().then(() => { if (s !== audio) s.pause(); }, () => {});
   }
 
   // seeking inside the line: e seconds from its start, across its pieces
@@ -804,16 +807,13 @@
     const step = () => { tick(); if (playing) raf = requestAnimationFrame(step); };
     raf = requestAnimationFrame(step);
   }
-  players.forEach(a => a.addEventListener('timeupdate', () => { if (a === audio) tick(); }));
-  players.forEach(a => {
-    a.addEventListener('waiting', () => { if (a === audio && playing) loading(true); });
-    for (const ev of ['playing', 'pause']) a.addEventListener(ev, () => { if (a === audio) loading(false); });
-    a.addEventListener('error', () => {
-      if (a !== audio) return;
-      loading(false);
-      if (playing) { playing = false; cancelAnimationFrame(raf); updatePlayer(); }
-      $('pl-note').textContent = UI[lang].loadErr;
-    });
+  audio.addEventListener('timeupdate', () => tick());
+  audio.addEventListener('waiting', () => { if (playing) loading(true); });
+  for (const ev of ['playing', 'pause']) audio.addEventListener(ev, () => loading(false));
+  audio.addEventListener('error', () => {
+    loading(false);
+    if (playing) { playing = false; cancelAnimationFrame(raf); updatePlayer(); }
+    $('pl-note').textContent = UI[lang].loadErr;
   });
   setInterval(() => { if (document.hidden && !cue) tick(); }, 500);
 
@@ -995,10 +995,10 @@
     else if (pageMode && cur) resume();
     else { pageMode = true; start([...(page === 1 ? [titleLn] : []), ...lines].find(l => !skipped(l)) || lines[0], true); }
   });
-  players.forEach(a => a.addEventListener('ended', () => {
-    if (a !== audio || !playing) return;
+  audio.addEventListener('ended', () => {
+    if (!playing) return;
     if (cue && part < cue.parts.length - 1) playPart(part + 1); else finished();
-  }));
+  });
 
   if ('ResizeObserver' in window) {
     new ResizeObserver(() => {
