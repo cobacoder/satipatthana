@@ -731,20 +731,42 @@
     warm = null;
   }
 
-  // warms the first coming piece that lives in another recording: the spare starts it
-  // silently (volume 0, never muted) inside the tap when there is one, buffers ahead,
-  // then freezes rewound to the piece's exact start — the transition is then a swap
-  function warmAhead() {
-    if (!cue) { cancelWarm(); return; }
-    let target = -1;
+  // what the listener will most likely need next, in priority order:
+  // 1. the coming in-line piece that lives in another recording (seconds away)
+  // 2. the first piece of the next line in reading order (minutes away — enough
+  //    even for a cold Cloudflare position, whose TTFB is 3–9 s on a miss)
+  function warmTarget() {
+    if (!cue) return null;
     for (let i = Math.max(part + 1, 1); i < cue.parts.length; i++) {
-      if (cue.parts[i].src !== cue.parts[i - 1].src) { target = i; break; }
+      if (cue.parts[i].src !== cue.parts[i - 1].src) return { ...cue.parts[i], inline: true };
     }
-    if (target < 0) { cancelWarm(); return; }
-    if (warm && warm.piece === target && warm.src === cue.parts[target].src) return;
+    let nx = cur && neighborOf(cur, 1);
+    while (nx && skipped(nx)) nx = neighborOf(nx, 1);
+    const nc = nx && cueFor(nx);
+    return nc ? { ...nc.parts[0], inline: false } : null;
+  }
+
+  // the spare starts the target silently (volume 0, never muted) inside the tap when
+  // there is one, buffers ahead, then freezes rewound to the piece's exact start —
+  // a consumption is then a swap of roles, not a cold load
+  function warmAhead() {
+    const p = warmTarget();
+    if (!p) { cancelWarm(); return; }
+    if (warm && warm.src === p.src && Math.abs(warm.start - p.start) < 0.5) return;
     cancelWarm();
-    const p = cue.parts[target], s = spareEl();
-    const w = warm = { piece: target, src: p.src, start: p.start, state: 'heating', el: s, t0: performance.now() };
+    // the sounding element may already hold the position — then the start is fast anyway
+    if (audio.dataset.src === p.src && bufferedAhead(audio, p.start) >= 8) return;
+    // the next line is minutes away, so its warm can wait for headroom: it starts only
+    // once the sounding playback runs 20 s of buffer ahead — never against a starving main
+    if (!p.inline && playing && bufferedAhead(audio, audio.currentTime) < 20) {
+      if (!warmAhead.retry) warmAhead.retry = setTimeout(() => {
+        warmAhead.retry = 0;
+        if (!warm) warmAhead();
+      }, 5000);
+      return;
+    }
+    const s = spareEl();
+    const w = warm = { src: p.src, start: p.start, state: 'heating', el: s, t0: performance.now() };
     s.volume = 0;
     s.src = p.src;
     s.dataset.src = p.src;
@@ -779,7 +801,8 @@
     // the spare has this piece's start in its buffer: swap roles instead of a cold load.
     // the rewind happens still silent (volume 0) — whatever WebKit drains before the pause
     // processes stays inaudible; the volume rises only when the position is exact
-    if (play && !off && warm && warm.piece === i && warm.src === p.src && bufferedAhead(warm.el, p.start) >= 1) {
+    if (play && !off && warm && warm.src === p.src && Math.abs(warm.start - p.start) < 0.5 &&
+        bufferedAhead(warm.el, p.start) >= 0.5) {
       const s = warm.el, old = audio;
       warm = null;
       old.pause();
