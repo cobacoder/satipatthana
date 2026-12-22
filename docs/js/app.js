@@ -757,8 +757,8 @@
     // the sounding element may already hold the position — then the start is fast anyway
     if (audio.dataset.src === p.src && bufferedAhead(audio, p.start) >= 8) return;
     // the next line is minutes away, so its warm can wait for headroom: it starts only
-    // once the sounding playback runs 20 s of buffer ahead — never against a starving main
-    if (!p.inline && playing && bufferedAhead(audio, audio.currentTime) < 20) {
+    // once the sounding playback runs 10 s of buffer ahead — never against a starving main
+    if (!p.inline && playing && bufferedAhead(audio, audio.currentTime) < 10) {
       if (!warmAhead.retry) warmAhead.retry = setTimeout(() => {
         warmAhead.retry = 0;
         if (!warm) warmAhead();
@@ -768,8 +768,13 @@
     const s = spareEl();
     const w = warm = { src: p.src, start: p.start, state: 'heating', el: s, t0: performance.now() };
     s.volume = 0;
-    s.src = p.src;
-    s.dataset.src = p.src;
+    // a spare already holding this recording keeps it: its buffer often covers the target
+    // already (the explanation of the next line sits ahead in the same file, buffered
+    // while the current one played) — reassigning src would throw all that away
+    if (s.dataset.src !== p.src) {
+      s.src = p.src;
+      s.dataset.src = p.src;
+    }
     s.currentTime = p.start;
     s.play().catch(() => { if (warm === w) cancelWarm(); });
     const freeze = () => {
