@@ -791,10 +791,12 @@
     const iv = setInterval(() => {
       if (warm !== w) { clearInterval(iv); return; }
       if (s.error) { clearInterval(iv); cancelWarm(); return; }
-      if (bufferedAhead(s, p.start) >= 6 || s.currentTime - p.start >= 4 || performance.now() - w.t0 > 8000) {
-        clearInterval(iv);
-        freeze();
-      }
+      // the clock of silent playback may stand still in Safari while data pours in —
+      // only the buffer is a reliable measure of progress
+      const buf = bufferedAhead(s, p.start);
+      if (buf >= 6 || s.currentTime - p.start >= 4) { clearInterval(iv); freeze(); return; }
+      const age = performance.now() - w.t0;
+      if ((age > 8000 && buf >= 1) || age > 20000) { clearInterval(iv); freeze(); }
     }, 400);
   }
 
@@ -807,7 +809,7 @@
     // the rewind happens still silent (volume 0) — whatever WebKit drains before the pause
     // processes stays inaudible; the volume rises only when the position is exact
     if (play && !off && warm && warm.src === p.src && Math.abs(warm.start - p.start) < 0.5 &&
-        bufferedAhead(warm.el, p.start) >= 0.5) {
+        !warm.el.error) {
       const s = warm.el, old = audio;
       warm = null;
       old.pause();
