@@ -746,10 +746,16 @@
     return nc ? { ...nc.parts[0], inline: false } : null;
   }
 
+  // iOS ignores HTMLMediaElement.volume (the system volume is the only control) —
+  // a silent warm-up is impossible there, the spare would play aloud in parallel
+  const noSilent = /iP(hone|ad|od)/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
   // the spare starts the target silently (volume 0, never muted) inside the tap when
   // there is one, buffers ahead, then freezes rewound to the piece's exact start —
   // a consumption is then a swap of roles, not a cold load
   function warmAhead() {
+    if (noSilent) { cancelWarm(); return; }
     const p = warmTarget();
     if (!p) { cancelWarm(); return; }
     if (warm && warm.src === p.src && Math.abs(warm.start - p.start) < 0.5) return;
