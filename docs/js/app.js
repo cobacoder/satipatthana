@@ -931,7 +931,7 @@
   els.forEach(el => {
     el.addEventListener('timeupdate', () => { if (el === audio) tick(); });
     el.addEventListener('waiting', () => { if (el === audio && playing) loading(true); });
-    for (const ev of ['playing', 'pause']) el.addEventListener(ev, () => { if (el === audio) loading(false); });
+    el.addEventListener('pause', () => { if (el === audio) loading(false); });
     el.addEventListener('error', () => {
       if (el !== audio) { if (warm && warm.el === el) cancelWarm(); return; }
       loading(false);
@@ -940,6 +940,13 @@
     });
   });
   setInterval(() => { if (document.hidden && !cue) tick(); }, 500);
+  // WebKit fires 'playing' before any data has arrived — the ring would hide seconds
+  // before the sound actually starts. It spins honestly instead: until the buffer
+  // physically covers the playback position
+  setInterval(() => {
+    if (!$('pl-toggle').classList.contains('loading')) return;
+    if (!audio.paused && bufferedAhead(audio, audio.currentTime) > 0.15) loading(false);
+  }, 200);
 
   function pause() {
     if (!playing) return;
