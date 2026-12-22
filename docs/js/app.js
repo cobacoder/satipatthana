@@ -817,7 +817,7 @@
       s.pause();
       const exact = Math.abs(s.currentTime - p.start) < 0.05;
       if (!exact) s.currentTime = p.start;
-      if (s.readyState < 3) loading(true);
+      if (bufferedAhead(s, p.start) < 1) loading(true);
       const go = () => {
         if (token !== playToken || !playing) return;
         s.volume = 1;
@@ -842,7 +842,7 @@
       audio.pause();
       if (!atOnce) audio.currentTime = at;
       if (!play) { warmAhead(); return; }
-      if (audio.readyState < 3) loading(true);
+      if (bufferedAhead(audio, at) < 1) loading(true);
       // a real seek always ends in seeked; a seek that is a no-op does not — then playback simply resumes
       if (atOnce) { audio.play().catch(fail); warmAhead(); return; }
       audio.addEventListener('seeked', () => {
@@ -859,7 +859,7 @@
         if (token === playToken && Math.abs(audio.currentTime - at) > 0.25) audio.currentTime = at;
       }, { once: true });
       if (!play) { warmAhead(); return; }
-      if (audio.readyState < 3) loading(true);
+      if (bufferedAhead(audio, at) < 1) loading(true);
       audio.play().catch(fail);
     }
     warmAhead();
@@ -931,7 +931,6 @@
   els.forEach(el => {
     el.addEventListener('timeupdate', () => { if (el === audio) tick(); });
     el.addEventListener('waiting', () => { if (el === audio && playing) loading(true); });
-    el.addEventListener('pause', () => { if (el === audio) loading(false); });
     el.addEventListener('error', () => {
       if (el !== audio) { if (warm && warm.el === el) cancelWarm(); return; }
       loading(false);
@@ -951,6 +950,7 @@
   function pause() {
     if (!playing) return;
     done = elapsed();
+    loading(false);
     audio.pause();
     playing = false;
     cancelAnimationFrame(raf);
