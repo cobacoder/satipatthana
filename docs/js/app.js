@@ -634,12 +634,19 @@
   }
 
   // ---------- player ----------
-  // one player only. the muted play-and-pause that warmed and unlocked a spare player is impossible since iOS 27:
-  // muted mp3 playback breaks the element for good (WebKit bug 328633), and the swap of the two players raced
-  // (the old line kept sounding while the new one loaded). positions are now correct without any muted playback:
-  // currentTime is set before play(), and a reseek restarts playback only after the seek lands
-  const audio = new Audio();
-  audio.preload = 'none';
+  // two elements, `audio` the sounding one and a warming spare, and no muted playback anywhere:
+  // muted mp3 playback breaks the element for good since iOS 27 (WebKit bug 328633) — but volume = 0
+  // is not muted, the iPhone probe showed silent playback at volume 0 decodes and keeps the element
+  // healthy. so the spare warms the next recording of the line playing at volume 0, freezes right at
+  // the piece the line will continue with, and the transition is a swap of roles, not a cold load.
+  // positions are correct without any muted playback: currentTime is set before play(), and a reseek
+  // restarts playback only after the seek lands (a pause and a play in one task leave WebKit draining)
+  const els = [new Audio(), new Audio()];
+  els.forEach(a => { a.preload = 'none'; });
+  let audio = els[0];
+  const spareEl = () => els[0] === audio ? els[1] : els[0];
+  // the spare's warm-up: which piece of the cue it stands ready at, and how far it got
+  let warm = null;
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ICON_PLAY = 'M4 2v12l10-6z', ICON_PAUSE = 'M3 2h3.5v12H3zM9.5 2H13v12H9.5z';
 
@@ -706,11 +713,91 @@
     return playing ? done + (performance.now() - t0) / 1000 : done;
   }
 
+  // how many seconds past `pos` already sit in the element's buffer
+  function bufferedAhead(el, pos) {
+    for (let i = 0; i < el.buffered.length; i++)
+      if (el.buffered.start(i) <= pos + 0.5 && el.buffered.end(i) > pos)
+        return el.buffered.end(i) - pos;
+    return 0;
+  }
+
+  function cancelWarm() {
+    if (!warm) return;
+    const s = warm.el;
+    s.pause();
+    s.removeAttribute('src');
+    delete s.dataset.src;
+    s.load();
+    warm = null;
+  }
+
+  // warms the first coming piece that lives in another recording: the spare starts it
+  // silently (volume 0, never muted) inside the tap when there is one, buffers ahead,
+  // then freezes rewound to the piece's exact start — the transition is then a swap
+  function warmAhead() {
+    if (!cue) { cancelWarm(); return; }
+    let target = -1;
+    for (let i = Math.max(part + 1, 1); i < cue.parts.length; i++) {
+      if (cue.parts[i].src !== cue.parts[i - 1].src) { target = i; break; }
+    }
+    if (target < 0) { cancelWarm(); return; }
+    if (warm && warm.piece === target && warm.src === cue.parts[target].src) return;
+    cancelWarm();
+    const p = cue.parts[target], s = spareEl();
+    const w = warm = { piece: target, src: p.src, start: p.start, state: 'heating', el: s, t0: performance.now() };
+    s.volume = 0;
+    s.src = p.src;
+    s.dataset.src = p.src;
+    s.currentTime = p.start;
+    s.play().catch(() => { if (warm === w) cancelWarm(); });
+    const freeze = () => {
+      if (warm !== w || w.state !== 'heating') return;
+      w.state = 'freezing';
+      s.pause();
+      const done = () => { if (warm === w) w.state = 'ready'; };
+      if (Math.abs(s.currentTime - p.start) < 0.05) done();
+      else {
+        s.addEventListener('seeked', done, { once: true });
+        s.currentTime = p.start;
+      }
+    };
+    const iv = setInterval(() => {
+      if (warm !== w) { clearInterval(iv); return; }
+      if (s.error) { clearInterval(iv); cancelWarm(); return; }
+      if (bufferedAhead(s, p.start) >= 6 || s.currentTime - p.start >= 4 || performance.now() - w.t0 > 8000) {
+        clearInterval(iv);
+        freeze();
+      }
+    }, 400);
+  }
+
   // goes to piece i, `off` seconds into it; when paused, only moves there
   function playPart(i, off = 0, play = true) {
     const token = ++playToken, p = cue.parts[i], at = p.start + off;
     part = i;
     const fail = () => { if (token === playToken) { playing = false; loading(false); updatePlayer(); } };
+    // the spare has this piece's start in its buffer: swap roles instead of a cold load.
+    // the rewind happens still silent (volume 0) — whatever WebKit drains before the pause
+    // processes stays inaudible; the volume rises only when the position is exact
+    if (play && !off && warm && warm.piece === i && warm.src === p.src && bufferedAhead(warm.el, p.start) >= 1) {
+      const s = warm.el, old = audio;
+      warm = null;
+      old.pause();
+      audio = s;
+      s.pause();
+      const exact = Math.abs(s.currentTime - p.start) < 0.05;
+      if (!exact) s.currentTime = p.start;
+      if (s.readyState < 3) loading(true);
+      const go = () => {
+        if (token !== playToken || !playing) return;
+        s.volume = 1;
+        s.play().catch(fail);
+      };
+      if (exact) go();
+      else s.addEventListener('seeked', go, { once: true });
+      warmAhead();
+      return;
+    }
     // a player that failed to load (a network hiccup) loads the recording again
     const fresh = audio.dataset.src !== p.src || audio.error;
     if (fresh) {
@@ -724,13 +811,14 @@
       const atOnce = Math.abs(audio.currentTime - at) < 0.05;
       audio.pause();
       if (!atOnce) audio.currentTime = at;
-      if (!play) return;
+      if (!play) { warmAhead(); return; }
       if (audio.readyState < 3) loading(true);
       // a real seek always ends in seeked; a seek that is a no-op does not — then playback simply resumes
-      if (atOnce) { audio.play().catch(fail); return; }
+      if (atOnce) { audio.play().catch(fail); warmAhead(); return; }
       audio.addEventListener('seeked', () => {
         if (token === playToken && playing) audio.play().catch(fail);
       }, { once: true });
+      warmAhead();
     } else {
       // a fresh recording: the pipeline is empty, nothing can drain — start right away,
       // inside the tap when there is one; this is also the element's unlock on the phone.
@@ -740,10 +828,11 @@
       audio.addEventListener('loadedmetadata', () => {
         if (token === playToken && Math.abs(audio.currentTime - at) > 0.25) audio.currentTime = at;
       }, { once: true });
-      if (!play) return;
+      if (!play) { warmAhead(); return; }
       if (audio.readyState < 3) loading(true);
       audio.play().catch(fail);
     }
+    warmAhead();
   }
 
   // a ring turns around the play button while the recording loads (the first start of a talk takes seconds)
@@ -807,13 +896,18 @@
     const step = () => { tick(); if (playing) raf = requestAnimationFrame(step); };
     raf = requestAnimationFrame(step);
   }
-  audio.addEventListener('timeupdate', () => tick());
-  audio.addEventListener('waiting', () => { if (playing) loading(true); });
-  for (const ev of ['playing', 'pause']) audio.addEventListener(ev, () => loading(false));
-  audio.addEventListener('error', () => {
-    loading(false);
-    if (playing) { playing = false; cancelAnimationFrame(raf); updatePlayer(); }
-    $('pl-note').textContent = UI[lang].loadErr;
+  // both elements carry the listeners, but only the sounding one drives the line —
+  // the spare's events are its own warm-up business, except an error, which just cancels it
+  els.forEach(el => {
+    el.addEventListener('timeupdate', () => { if (el === audio) tick(); });
+    el.addEventListener('waiting', () => { if (el === audio && playing) loading(true); });
+    for (const ev of ['playing', 'pause']) el.addEventListener(ev, () => { if (el === audio) loading(false); });
+    el.addEventListener('error', () => {
+      if (el !== audio) { if (warm && warm.el === el) cancelWarm(); return; }
+      loading(false);
+      if (playing) { playing = false; cancelAnimationFrame(raf); updatePlayer(); }
+      $('pl-note').textContent = UI[lang].loadErr;
+    });
   });
   setInterval(() => { if (document.hidden && !cue) tick(); }, 500);
 
@@ -861,6 +955,7 @@
 
   function closePlayer() {
     pause();
+    cancelWarm();
     pageMode = false;
     mark(null);
     cur = null;
