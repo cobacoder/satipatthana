@@ -747,32 +747,57 @@
   }
 
   // iOS ignores HTMLMediaElement.volume (the system volume is the only control) —
-  // a silent warm-up is impossible there, the spare would play aloud in parallel
+  // a silently playing warm-up is impossible there, it would sound in parallel.
+  // but the iPhone probe showed playback is not needed at all: an element that is
+  // src-loaded and seeked inside the tap buffers ~180 s ahead while paused, in
+  // complete silence, and may be play()ed later outside the gesture. the recipe is
+  // strict: detached element, preload 'auto', no explicit load() — that one and
+  // attaching to the DOM both break the buffering
   const noSilent = /iP(hone|ad|od)/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // an element is cleared for programmatic play once it has played, or once it was
+  // src-loaded in the starting tap. playback can only ever begin inside a tap, so
+  // a warm created before any playback is de-facto inside that tap — the mark is
+  // permanent, both elements carry it after the first transition
+  let anyPlayed = false;
 
   // the spare starts the target silently (volume 0, never muted) inside the tap when
   // there is one, buffers ahead, then freezes rewound to the piece's exact start —
   // a consumption is then a swap of roles, not a cold load
   function warmAhead() {
-    if (noSilent) { cancelWarm(); return; }
     const p = warmTarget();
     if (!p) { cancelWarm(); return; }
     if (warm && warm.src === p.src && Math.abs(warm.start - p.start) < 0.5) return;
     cancelWarm();
     // the sounding element may already hold the position — then the start is fast anyway
     if (audio.dataset.src === p.src && bufferedAhead(audio, p.start) >= 8) return;
+    const s = spareEl();
     // the next line is minutes away, so its warm can wait for headroom: it starts only
-    // once the sounding playback runs 10 s of buffer ahead — never against a starving main
-    if (!p.inline && playing && bufferedAhead(audio, audio.currentTime) < 10) {
+    // once the sounding playback runs 10 s of buffer ahead — never against a starving main.
+    // exception on iOS: a spare not yet cleared for programmatic play must load right
+    // now, inside the tap — after it the clearance is gone for good
+    if (!p.inline && playing && bufferedAhead(audio, audio.currentTime) < 10 &&
+        !(noSilent && !s._iosReady)) {
       if (!warmAhead.retry) warmAhead.retry = setTimeout(() => {
         warmAhead.retry = 0;
         if (!warm) warmAhead();
       }, 5000);
       return;
     }
-    const s = spareEl();
     const w = warm = { src: p.src, start: p.start, state: 'heating', el: s, t0: performance.now() };
+    if (noSilent) {
+      // iOS: no playback anywhere in the warm-up — the element just loads and buffers
+      // at the seek position, in silence. nothing to freeze: nothing ever plays
+      s.preload = 'auto';
+      if (s.dataset.src !== p.src) {
+        s.src = p.src;
+        s.dataset.src = p.src;
+      }
+      try { s.currentTime = p.start; } catch (e) {}
+      if (!anyPlayed) s._iosReady = true;
+      w.state = 'ready';
+      return;
+    }
     s.volume = 0;
     // a spare already holding this recording keeps it: its buffer often covers the target
     // already (the explanation of the next line sits ahead in the same file, buffered
@@ -815,7 +840,7 @@
     // the rewind happens still silent (volume 0) — whatever WebKit drains before the pause
     // processes stays inaudible; the volume rises only when the position is exact
     if (play && !off && warm && warm.src === p.src && Math.abs(warm.start - p.start) < 0.5 &&
-        !warm.el.error) {
+        !warm.el.error && (!noSilent || warm.el._iosReady)) {
       const s = warm.el, old = audio;
       warm = null;
       old.pause();
@@ -936,6 +961,8 @@
   // the spare's events are its own warm-up business, except an error, which just cancels it
   els.forEach(el => {
     el.addEventListener('timeupdate', () => { if (el === audio) tick(); });
+    // actual playback clears the element for programmatic play for good
+    el.addEventListener('playing', () => { el._iosReady = true; anyPlayed = true; });
     el.addEventListener('waiting', () => { if (el === audio && playing) loading(true); });
     el.addEventListener('error', () => {
       if (el !== audio) { if (warm && warm.el === el) cancelWarm(); return; }
